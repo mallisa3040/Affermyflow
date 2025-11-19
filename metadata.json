@@ -1,0 +1,7 @@
+{
+  "name": "AffirmFlow",
+  "description": "A daily affirmations app with a minimalist wellness design. It features a mood-based affirmation generator, a personal journal, and a collection of audio affirmations, all wrapped in a serene, user-friendly interface with light and dark modes.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

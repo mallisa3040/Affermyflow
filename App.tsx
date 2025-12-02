@@ -1,20 +1,30 @@
 
 import React, { useState, useEffect } from 'react';
-import { Screen } from './types';
+import { Screen, User } from './types';
 import SplashScreen from './components/SplashScreen';
 import HomeScreen from './components/HomeScreen';
 import JournalScreen from './components/JournalScreen';
 import AudioScreen from './components/AudioScreen';
 import ProfileScreen from './components/ProfileScreen';
+import AuthScreen from './components/AuthScreen';
 import BottomNav from './components/BottomNav';
+import { authService } from './services/authService';
 
 const App: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
   const [activeScreen, setActiveScreen] = useState<Screen>(Screen.Home);
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowSplash(false), 3000);
+    
+    // Check for existing session
+    const currentUser = authService.getCurrentUser();
+    if (currentUser) {
+      setUser(currentUser);
+    }
+
     return () => clearTimeout(timer);
   }, []);
 
@@ -26,6 +36,16 @@ const App: React.FC = () => {
     }
   }, [isDarkMode]);
 
+  const handleLogin = (user: User) => {
+    setUser(user);
+  };
+
+  const handleLogout = () => {
+    authService.logout();
+    setUser(null);
+    setActiveScreen(Screen.Home); // Reset screen
+  };
+
   const renderScreen = () => {
     switch (activeScreen) {
       case Screen.Home:
@@ -35,7 +55,7 @@ const App: React.FC = () => {
       case Screen.Audio:
         return <AudioScreen />;
       case Screen.Profile:
-        return <ProfileScreen isDarkMode={isDarkMode} setIsDarkMode={setIsDarkMode} />;
+        return <ProfileScreen isDarkMode={isDarkMode} setIsDarkMode={setIsDarkMode} user={user!} onLogout={handleLogout} />;
       default:
         return <HomeScreen />;
     }
@@ -52,7 +72,11 @@ const App: React.FC = () => {
           <div className="w-full h-full bg-gradient-to-b from-sky-200 to-cyan-400 dark:from-gray-900 dark:to-slate-800">
             {showSplash ? (
               <SplashScreen />
+            ) : !user ? (
+               // Auth Screen if not logged in
+               <AuthScreen onLogin={handleLogin} />
             ) : (
+              // Main App if logged in
               <>
                 <main className="h-[calc(100%-80px)] overflow-y-auto pb-4">
                   {renderScreen()}

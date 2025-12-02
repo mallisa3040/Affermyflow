@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { JournalEntry } from '../types';
 import SearchIcon from './icons/SearchIcon';
 import FilterIcon from './icons/FilterIcon';
@@ -9,6 +9,8 @@ import StarIcon from './icons/StarIcon';
 import ChevronDownIcon from './icons/ChevronDownIcon';
 import ShareIcon from './icons/ShareIcon';
 import FireIcon from './icons/FireIcon';
+import PlayCircleIcon from './icons/PlayCircleIcon';
+import PauseIcon from './icons/PauseIcon';
 import CreationWidget from './CreationWidget';
 
 // Mock Data if local storage is empty
@@ -40,6 +42,99 @@ const Confetti: React.FC = () => (
     `}</style>
   </div>
 );
+
+// Helper for PCM decode (reused from AudioPlayerWidget)
+function decode(base64: string) {
+    const binaryString = atob(base64);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+}
+
+const JournalAudioPlayer: React.FC<{ audioData: string }> = ({ audioData }) => {
+    const [isPlaying, setIsPlaying] = useState(false);
+    const audioContextRef = useRef<AudioContext | null>(null);
+    const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+    const [error, setError] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            if (sourceNodeRef.current) try { sourceNodeRef.current.stop(); } catch(e){}
+            if (audioContextRef.current) audioContextRef.current.close();
+        };
+    }, []);
+
+    const togglePlay = async () => {
+        if (isPlaying) {
+            if (sourceNodeRef.current) {
+                try { sourceNodeRef.current.stop(); } catch(e){}
+                sourceNodeRef.current = null;
+            }
+            setIsPlaying(false);
+            return;
+        }
+
+        try {
+            const AudioContextClass = (window.AudioContext || (window as any).webkitAudioContext);
+            if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
+                audioContextRef.current = new AudioContextClass({ sampleRate: 24000 });
+            }
+            
+            // Resume if suspended
+            if (audioContextRef.current.state === 'suspended') {
+                 await audioContextRef.current.resume();
+            }
+
+            // Detect format: If data URL with 'data:audio', use standard decode
+            // If raw base64 (from Gemini TTS), use manual PCM decode
+            let buffer: AudioBuffer;
+
+            if (audioData.startsWith('data:audio')) {
+                const response = await fetch(audioData);
+                const arrayBuffer = await response.arrayBuffer();
+                buffer = await audioContextRef.current.decodeAudioData(arrayBuffer);
+            } else {
+                 // Assume PCM from Gemini
+                 const bytes = decode(audioData);
+                 // Reuse PCM decode logic
+                 const dataInt16 = new Int16Array(bytes.buffer);
+                 const frameCount = dataInt16.length;
+                 buffer = audioContextRef.current.createBuffer(1, frameCount, 24000);
+                 const channelData = buffer.getChannelData(0);
+                 for (let i = 0; i < frameCount; i++) {
+                     channelData[i] = dataInt16[i] / 32768.0;
+                 }
+            }
+
+            const source = audioContextRef.current.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audioContextRef.current.destination);
+            source.onended = () => setIsPlaying(false);
+            source.start();
+            sourceNodeRef.current = source;
+            setIsPlaying(true);
+            setError(false);
+
+        } catch (e) {
+            console.error("Playback failed", e);
+            setError(true);
+            setIsPlaying(false);
+        }
+    };
+
+    return (
+        <button 
+            onClick={(e) => { e.stopPropagation(); togglePlay(); }}
+            className={`flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${error ? 'bg-red-100 text-red-500' : isPlaying ? 'bg-cyan-500 text-white shadow-md' : 'bg-cyan-100 dark:bg-cyan-900/30 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-200'}`}
+        >
+            {isPlaying ? <PauseIcon className="w-4 h-4" /> : <PlayCircleIcon className="w-4 h-4" />}
+            <span>{error ? 'Error' : isPlaying ? 'Playing...' : 'Play Audio'}</span>
+        </button>
+    );
+};
 
 const JournalScreen: React.FC = () => {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
@@ -211,15 +306,20 @@ const JournalScreen: React.FC = () => {
                     className="p-4 flex justify-between items-start cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
                 >
                     <div className="flex-grow pr-4">
-                        <div className="flex items-center space-x-2 mb-1">
-                            <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider">
-                                {new Date(entry.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                            </span>
-                            <div className="flex">
-                                {[1,2,3,4,5].map(s => (
-                                    <StarIcon key={s} className="w-3 h-3 text-yellow-400" filled={s <= entry.moodScore} />
-                                ))}
+                        <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center space-x-2">
+                                <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider">
+                                    {new Date(entry.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                                </span>
+                                <div className="flex">
+                                    {[1,2,3,4,5].map(s => (
+                                        <StarIcon key={s} className="w-3 h-3 text-yellow-400" filled={s <= entry.moodScore} />
+                                    ))}
+                                </div>
                             </div>
+                            {entry.audioData && (
+                                <JournalAudioPlayer audioData={entry.audioData} />
+                            )}
                         </div>
                         <p className={`text-slate-700 dark:text-slate-300 text-sm leading-relaxed ${!entry.isExpanded && 'line-clamp-2'}`}>
                             {entry.text || <span className="italic text-gray-400">Empty entry...</span>}

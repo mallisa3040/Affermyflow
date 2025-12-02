@@ -3,11 +3,15 @@ import React, { useState } from 'react';
 import BellIcon from './icons/BellIcon';
 import MicrophoneIcon from './icons/MicrophoneIcon';
 import CrownIcon from './icons/CrownIcon';
+import LogoutIcon from './icons/LogoutIcon';
 import InsightsWidget from './InsightsWidget';
+import { User } from '../types';
 
 interface ProfileScreenProps {
   isDarkMode: boolean;
   setIsDarkMode: (isDark: boolean) => void;
+  user: User;
+  onLogout: () => void;
 }
 
 const Toggle: React.FC<{ label: string; enabled: boolean; onToggle: () => void; children: React.ReactNode }> = ({ label, enabled, onToggle, children }) => (
@@ -28,7 +32,7 @@ const Toggle: React.FC<{ label: string; enabled: boolean; onToggle: () => void; 
     </div>
 );
 
-const ProfileScreen: React.FC<ProfileScreenProps> = ({ isDarkMode, setIsDarkMode }) => {
+const ProfileScreen: React.FC<ProfileScreenProps> = ({ isDarkMode, setIsDarkMode, user, onLogout }) => {
     const [notificationsEnabled, setNotificationsEnabled] = useState(true);
     const [voicePrefs, setVoicePrefs] = useState(false);
 
@@ -37,11 +41,12 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ isDarkMode, setIsDarkMode
             <h1 className="text-3xl font-bold mb-6">Profile</h1>
             
             {/* Profile Section */}
-            <div className="flex flex-col items-center mb-8">
-                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-cyan-400 to-sky-500 flex items-center justify-center shadow-lg mb-4 ring-4 ring-white/30 dark:ring-white/10">
-                    <span className="text-5xl text-white font-bold">A</span>
+            <div className="flex flex-col items-center mb-8 relative">
+                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-cyan-400 to-sky-500 flex items-center justify-center shadow-lg mb-4 ring-4 ring-white/30 dark:ring-white/10 text-white font-bold text-4xl">
+                    {user.name.charAt(0).toUpperCase()}
                 </div>
-                <h2 className="text-2xl font-semibold">Alex</h2>
+                <h2 className="text-2xl font-semibold">{user.name}</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{user.email}</p>
                 <div className="flex items-center text-sm text-yellow-600 dark:text-yellow-400 mt-2 bg-yellow-100/50 dark:bg-yellow-900/40 px-3 py-1 rounded-full">
                     <CrownIcon className="w-4 h-4 mr-1.5" />
                     <span>Premium Subscriber</span>
@@ -75,6 +80,15 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ isDarkMode, setIsDarkMode
                     </Toggle>
                 </div>
             </div>
+
+            {/* Logout Button */}
+            <button 
+                onClick={onLogout}
+                className="w-full flex items-center justify-center space-x-2 py-3 mb-8 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors font-bold"
+            >
+                <LogoutIcon className="w-5 h-5" />
+                <span>Log Out</span>
+            </button>
         </div>
     );
 };
